@@ -125,7 +125,7 @@ export default function InstagramFeeds() {
             Desain Grafis & Konten Sosial Media
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight mt-2 transition-colors">
-            Galeri Feed Instagram
+            Social Media Specialist
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mt-3 text-sm sm:text-base leading-relaxed transition-colors">
             Kumpulan desain feed, infografis, dan publikasi visual Instagram yang pernah dirancang dan diedit untuk berbagai instansi, organisasi, maupun proyek kreatif.

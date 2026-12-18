@@ -68,7 +68,7 @@ export default function App() {
       }
 
       // Find active section
-      const sections = ['tentang', 'skills', 'pengalaman', 'proyek', 'galeri-feed', 'publikasi', 'kontak'];
+      const sections = ['tentang', 'galeri-feed', 'skills', 'pengalaman', 'proyek', 'publikasi', 'kontak'];
       const scrollPosition = window.scrollY + 120; // offset
 
       for (const sectionId of sections) {
@@ -128,6 +128,9 @@ export default function App() {
         }}
       />
 
+      {/* Social Media Specialist Section */}
+      <InstagramFeeds />
+
       {/* Skills Section */}
       <Skills />
 
@@ -136,9 +139,6 @@ export default function App() {
 
       {/* Projects Grid */}
       <Projects onSelectProject={handleSelectProject} />
-
-      {/* Instagram Feed Gallery */}
-      <InstagramFeeds />
 
       {/* Publications / HKI */}
       <Publications />
@@ -234,10 +234,10 @@ export default function App() {
             {/* Column 2: Navigation shortcuts */}
             <div className="md:col-span-4 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold uppercase tracking-wider text-slate-400 justify-start md:justify-center">
               <button onClick={() => { const el = document.getElementById('tentang'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Tentang</button>
+              <button onClick={() => { const el = document.getElementById('galeri-feed'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Social Media</button>
               <button onClick={() => { const el = document.getElementById('skills'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Skills</button>
               <button onClick={() => { const el = document.getElementById('pengalaman'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Karir</button>
               <button onClick={() => { const el = document.getElementById('proyek'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Proyek</button>
-              <button onClick={() => { const el = document.getElementById('galeri-feed'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Galeri Feed</button>
               <button onClick={() => { const el = document.getElementById('publikasi'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Publikasi</button>
             </div>
 
