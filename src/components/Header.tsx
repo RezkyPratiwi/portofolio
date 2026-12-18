@@ -35,6 +35,7 @@ export default function Header({ activeSection, setActiveSection, theme, setThem
     { id: 'skills', label: 'Skills' },
     { id: 'pengalaman', label: 'Pengalaman' },
     { id: 'proyek', label: 'Proyek & Kompetisi' },
+    { id: 'galeri-feed', label: 'Galeri Feed' },
     { id: 'publikasi', label: 'Publikasi' },
     { id: 'kontak', label: 'Hubungi' },
   ];

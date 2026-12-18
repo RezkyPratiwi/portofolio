@@ -56,3 +56,13 @@ export interface SkillCategory {
     description?: string;
   }[];
 }
+
+export interface InstagramFeed {
+  id: string;
+  title: string;
+  category: string;
+  caption?: string;
+  image_url: string;
+  instagram_url?: string;
+  created_at?: string;
+}

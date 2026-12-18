@@ -9,6 +9,7 @@ import Hero from './components/Hero';
 import Skills from './components/Skills';
 import Experience from './components/Experience';
 import Projects from './components/Projects';
+import InstagramFeeds from './components/InstagramFeeds';
 import Publications from './components/Publications';
 import Education from './components/Education';
 import Contact from './components/Contact';
@@ -67,7 +68,7 @@ export default function App() {
       }
 
       // Find active section
-      const sections = ['tentang', 'skills', 'pengalaman', 'proyek', 'publikasi', 'kontak'];
+      const sections = ['tentang', 'skills', 'pengalaman', 'proyek', 'galeri-feed', 'publikasi', 'kontak'];
       const scrollPosition = window.scrollY + 120; // offset
 
       for (const sectionId of sections) {
@@ -135,6 +136,9 @@ export default function App() {
 
       {/* Projects Grid */}
       <Projects onSelectProject={handleSelectProject} />
+
+      {/* Instagram Feed Gallery */}
+      <InstagramFeeds />
 
       {/* Publications / HKI */}
       <Publications />
@@ -233,6 +237,7 @@ export default function App() {
               <button onClick={() => { const el = document.getElementById('skills'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Skills</button>
               <button onClick={() => { const el = document.getElementById('pengalaman'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Karir</button>
               <button onClick={() => { const el = document.getElementById('proyek'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Proyek</button>
+              <button onClick={() => { const el = document.getElementById('galeri-feed'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Galeri Feed</button>
               <button onClick={() => { const el = document.getElementById('publikasi'); if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: 'smooth' }); }} className="hover:text-white transition-colors">Publikasi</button>
             </div>
 
