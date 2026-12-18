@@ -17,9 +17,13 @@ import {
   CheckCircle2,
   AlertCircle,
   Instagram,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
 } from 'lucide-react';
 import { Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { parseFeedImages, serializeFeedImages } from '../lib/feedImages';
 import { InstagramFeed } from '../types';
 
 interface FeedAdminModalProps {
@@ -29,7 +33,14 @@ interface FeedAdminModalProps {
   onFeedsUpdated: () => void;
 }
 
+interface PendingImage {
+  id: string;
+  file: File;
+  preview: string;
+}
+
 const SUGGESTED_CATEGORIES = ['BPPP Ambon', 'HMSE', 'Desain Grafis', 'Event', 'Personal'];
+const MAX_SLIDES = 10;
 
 export default function FeedAdminModal({
   isOpen,
@@ -51,8 +62,9 @@ export default function FeedAdminModal({
   const [category, setCategory] = useState('BPPP Ambon');
   const [instagramUrl, setInstagramUrl] = useState('');
   const [caption, setCaption] = useState('');
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -84,25 +96,104 @@ export default function FeedAdminModal({
   useEffect(() => {
     if (!isOpen) {
       setFeedback(null);
+      setIsDragging(false);
     }
   }, [isOpen]);
 
+  const addFiles = (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    const validNew: PendingImage[] = [];
+    const errors: string[] = [];
+
+    const remainingSlots = MAX_SLIDES - pendingImages.length;
+    if (remainingSlots <= 0) {
+      setFeedback({ type: 'error', message: `Maksimal ${MAX_SLIDES} foto per postingan feed.` });
+      return;
+    }
+
+    for (const file of files.slice(0, remainingSlots)) {
+      if (!file.type.startsWith('image/')) {
+        errors.push(`"${file.name}" bukan file gambar.`);
+        continue;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        errors.push(`"${file.name}" melebihi ukuran maksimal 5 MB.`);
+        continue;
+      }
+      validNew.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        preview: URL.createObjectURL(file),
+      });
+    }
+
+    if (files.length > remainingSlots) {
+      errors.push(`Hanya ${remainingSlots} foto pertama yang ditambahkan (maksimal ${MAX_SLIDES} foto).`);
+    }
+
+    if (validNew.length > 0) {
+      setPendingImages((prev) => [...prev, ...validNew]);
+    }
+
+    if (errors.length > 0) {
+      setFeedback({ type: 'error', message: errors.join(' ') });
+    } else {
+      setFeedback(null);
+    }
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      setFeedback({ type: 'error', message: 'File harus berupa gambar (JPG, PNG, atau WEBP).' });
-      return;
+    if (e.target.files) {
+      addFiles(e.target.files);
+      e.target.value = '';
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setFeedback({ type: 'error', message: 'Ukuran gambar maksimal 5 MB.' });
-      return;
-    }
+  };
 
-    setFeedback(null);
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+  const handleDragOver = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addFiles(e.dataTransfer.files);
+    }
+  };
+
+  const removePendingImage = (id: string) => {
+    setPendingImages((prev) => {
+      const target = prev.find((img) => img.id === id);
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((img) => img.id !== id);
+    });
+  };
+
+  const movePendingImage = (index: number, direction: -1 | 1) => {
+    setPendingImages((prev) => {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(nextIndex, 0, moved);
+      return copy;
+    });
+  };
+
+  const clearPendingImages = () => {
+    pendingImages.forEach((img) => URL.revokeObjectURL(img.preview));
+    setPendingImages([]);
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -132,8 +223,8 @@ export default function FeedAdminModal({
     e.preventDefault();
     if (!supabase) return;
 
-    if (!imageFile) {
-      setFeedback({ type: 'error', message: 'Pilih gambar feed terlebih dahulu.' });
+    if (pendingImages.length === 0) {
+      setFeedback({ type: 'error', message: 'Pilih atau drop minimal 1 gambar feed terlebih dahulu.' });
       return;
     }
     if (!title.trim()) {
@@ -145,30 +236,40 @@ export default function FeedAdminModal({
     setFeedback(null);
 
     try {
-      // 1. Upload image to Supabase Storage bucket 'instagram-feeds'
-      const fileExt = imageFile.name.split('.').pop()?.toLowerCase() || 'png';
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+      const uploadedUrls: string[] = [];
 
-      const { error: uploadError } = await supabase.storage
-        .from('instagram-feeds')
-        .upload(fileName, imageFile, { cacheControl: '3600', upsert: false });
+      // 1. Upload all selected slides to Supabase Storage bucket 'instagram-feeds'
+      for (let i = 0; i < pendingImages.length; i++) {
+        const item = pendingImages[i];
+        setUploadProgress(`Mengunggah foto ${i + 1} dari ${pendingImages.length}...`);
 
-      if (uploadError) {
-        throw new Error(`Gagal upload gambar: ${uploadError.message}`);
+        const fileExt = item.file.name.split('.').pop()?.toLowerCase() || 'png';
+        const fileName = `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('instagram-feeds')
+          .upload(fileName, item.file, { cacheControl: '3600', upsert: false });
+
+        if (uploadError) {
+          throw new Error(`Gagal upload foto #${i + 1}: ${uploadError.message}`);
+        }
+
+        const { data: publicUrlData } = supabase.storage
+          .from('instagram-feeds')
+          .getPublicUrl(fileName);
+
+        uploadedUrls.push(publicUrlData.publicUrl);
       }
 
-      // 2. Get public URL
-      const { data: publicUrlData } = supabase.storage
-        .from('instagram-feeds')
-        .getPublicUrl(fileName);
+      setUploadProgress('Menyimpan data feed...');
 
-      // 3. Insert record into instagram_feeds table
+      // 2. Insert record into instagram_feeds table
       const { error: insertError } = await supabase.from('instagram_feeds').insert({
         title: title.trim(),
         category: category.trim() || 'Desain Grafis',
         caption: caption.trim() || null,
         instagram_url: instagramUrl.trim() || null,
-        image_url: publicUrlData.publicUrl,
+        image_url: serializeFeedImages(uploadedUrls),
       });
 
       if (insertError) {
@@ -179,9 +280,14 @@ export default function FeedAdminModal({
       setTitle('');
       setInstagramUrl('');
       setCaption('');
-      setImageFile(null);
-      setImagePreview(null);
-      setFeedback({ type: 'success', message: 'Feed berhasil ditambahkan ke portfolio!' });
+      clearPendingImages();
+      setFeedback({
+        type: 'success',
+        message:
+          uploadedUrls.length > 1
+            ? `Feed carousel (${uploadedUrls.length} slide) berhasil ditambahkan ke portfolio!`
+            : 'Feed berhasil ditambahkan ke portfolio!',
+      });
       onFeedsUpdated();
     } catch (err) {
       setFeedback({
@@ -190,6 +296,7 @@ export default function FeedAdminModal({
       });
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -201,12 +308,18 @@ export default function FeedAdminModal({
     setFeedback(null);
 
     try {
-      // Remove image from storage if it belongs to our bucket
+      // Remove all slide images belonging to this feed from storage
       const bucketMarker = '/storage/v1/object/public/instagram-feeds/';
-      const idx = feed.image_url.indexOf(bucketMarker);
-      if (idx !== -1) {
-        const storagePath = feed.image_url.slice(idx + bucketMarker.length);
-        await supabase.storage.from('instagram-feeds').remove([storagePath]);
+      const urls = parseFeedImages(feed.image_url);
+      const storagePaths = urls
+        .map((url) => {
+          const idx = url.indexOf(bucketMarker);
+          return idx !== -1 ? url.slice(idx + bucketMarker.length) : null;
+        })
+        .filter((p): p is string => Boolean(p));
+
+      if (storagePaths.length > 0) {
+        await supabase.storage.from('instagram-feeds').remove(storagePaths);
       }
 
       const { error: deleteError } = await supabase
@@ -402,36 +515,111 @@ export default function FeedAdminModal({
 
                   {activeTab === 'upload' ? (
                     <form onSubmit={handleUploadFeed} className="space-y-4">
-                      {/* Image Upload Picker */}
+                      {/* Multi-Image Drag & Drop Picker */}
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                          Gambar Feed (JPG/PNG/WEBP, maks 5MB) *
-                        </label>
-                        <label className="flex flex-col items-center justify-center w-full min-h-40 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-pink-400 dark:hover:border-pink-500 bg-slate-50 dark:bg-slate-800/50 cursor-pointer transition-colors overflow-hidden p-3">
-                          {imagePreview ? (
-                            <img
-                              src={imagePreview}
-                              alt="Preview feed"
-                              className="max-h-56 rounded-xl object-contain"
-                            />
-                          ) : (
-                            <div className="text-center py-4">
-                              <Upload className="w-7 h-7 text-slate-400 mx-auto mb-2" />
-                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 block">
-                                Klik untuk pilih gambar feed
-                              </span>
-                              <span className="text-[11px] text-slate-400 mt-0.5 block">
-                                Rasio 1:1 atau 4:5 paling cocok
-                              </span>
-                            </div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            Gambar Feed (Bisa drop/pilih hingga {MAX_SLIDES} foto) *
+                          </label>
+                          {pendingImages.length > 0 && (
+                            <span className="text-[11px] font-semibold text-pink-600 dark:text-pink-400">
+                              {pendingImages.length}/{MAX_SLIDES} foto dipilih
+                            </span>
                           )}
+                        </div>
+
+                        <label
+                          onDragOver={handleDragOver}
+                          onDragLeave={handleDragLeave}
+                          onDrop={handleDrop}
+                          className={`flex flex-col items-center justify-center w-full rounded-2xl border-2 border-dashed cursor-pointer transition-colors p-4 ${
+                            isDragging
+                              ? 'border-pink-500 bg-pink-50/70 dark:bg-pink-950/30'
+                              : 'border-slate-300 dark:border-slate-700 hover:border-pink-400 dark:hover:border-pink-500 bg-slate-50 dark:bg-slate-800/50'
+                          }`}
+                        >
+                          <div className="text-center py-2">
+                            <Upload
+                              className={`w-7 h-7 mx-auto mb-1.5 transition-colors ${
+                                isDragging ? 'text-pink-500' : 'text-slate-400'
+                              }`}
+                            />
+                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
+                              {isDragging
+                                ? 'Lepaskan foto di sini!'
+                                : 'Drag & drop banyak foto di sini, atau klik untuk memilih'}
+                            </span>
+                            <span className="text-[11px] text-slate-400 mt-0.5 block">
+                              JPG / PNG / WEBP • Maks 5MB per foto • Urutan slide 1 menjadi Cover
+                            </span>
+                          </div>
                           <input
                             type="file"
                             accept="image/*"
+                            multiple
                             onChange={handleFileChange}
                             className="hidden"
                           />
                         </label>
+
+                        {/* Selected Slides Preview Grid */}
+                        {pendingImages.length > 0 && (
+                          <div className="mt-3 space-y-2">
+                            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                              {pendingImages.map((img, idx) => (
+                                <div
+                                  key={img.id}
+                                  className="relative group aspect-[4/5] rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                                >
+                                  <img
+                                    src={img.preview}
+                                    alt={`Slide ${idx + 1}`}
+                                    className="w-full h-full object-cover"
+                                  />
+
+                                  {/* Slide Badge */}
+                                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-950/75 text-white">
+                                    {idx === 0 ? 'Cover' : `#${idx + 1}`}
+                                  </span>
+
+                                  {/* Remove button */}
+                                  <button
+                                    type="button"
+                                    onClick={() => removePendingImage(img.id)}
+                                    className="absolute top-1.5 right-1.5 p-1 rounded-md bg-red-600/90 hover:bg-red-700 text-white transition-colors cursor-pointer"
+                                    title="Hapus foto ini"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+
+                                  {/* Reorder buttons */}
+                                  {pendingImages.length > 1 && (
+                                    <div className="absolute bottom-1.5 inset-x-1.5 flex items-center justify-between gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={idx === 0}
+                                        onClick={() => movePendingImage(idx, -1)}
+                                        className="p-1 rounded-md bg-slate-950/75 text-white disabled:opacity-30 hover:bg-slate-900 cursor-pointer disabled:cursor-default"
+                                        title="Geser ke kiri"
+                                      >
+                                        <ChevronLeft className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={idx === pendingImages.length - 1}
+                                        onClick={() => movePendingImage(idx, 1)}
+                                        className="p-1 rounded-md bg-slate-950/75 text-white disabled:opacity-30 hover:bg-slate-900 cursor-pointer disabled:cursor-default"
+                                        title="Geser ke kanan"
+                                      >
+                                        <ChevronRight className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Title */}
@@ -444,7 +632,7 @@ export default function FeedAdminModal({
                           required
                           value={title}
                           onChange={(e) => setTitle(e.target.value)}
-                          placeholder="Contoh: Infografis Pelatihan Perikanan BPPP Ambon"
+                          placeholder="Contoh: 4 Layanan, Satu Komitmen - BPPP Ambon"
                           className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
                         />
                       </div>
@@ -518,7 +706,13 @@ export default function FeedAdminModal({
                         ) : (
                           <Upload className="w-4 h-4" />
                         )}
-                        <span>{submitting ? 'Mengunggah...' : 'Simpan Feed ke Portfolio'}</span>
+                        <span>
+                          {submitting
+                            ? uploadProgress || 'Mengunggah...'
+                            : pendingImages.length > 1
+                              ? `Simpan Carousel (${pendingImages.length} Foto)`
+                              : 'Simpan Feed ke Portfolio'}
+                        </span>
                       </button>
                     </form>
                   ) : (
@@ -529,41 +723,55 @@ export default function FeedAdminModal({
                           Belum ada feed yang tersimpan.
                         </p>
                       ) : (
-                        feeds.map((feed) => (
-                          <div
-                            key={feed.id}
-                            className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <img
-                                src={feed.image_url}
-                                alt={feed.title}
-                                className="w-12 h-12 rounded-lg object-cover shrink-0 bg-slate-200 dark:bg-slate-700"
-                              />
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                  {feed.title}
-                                </p>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  {feed.category}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={deletingId === feed.id}
-                              onClick={() => handleDeleteFeed(feed)}
-                              className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors shrink-0 cursor-pointer disabled:opacity-50"
-                              title="Hapus feed"
+                        feeds.map((feed) => {
+                          const imgs = parseFeedImages(feed.image_url);
+                          return (
+                            <div
+                              key={feed.id}
+                              className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60"
                             >
-                              {deletingId === feed.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <Trash2 className="w-4 h-4" />
-                              )}
-                            </button>
-                          </div>
-                        ))
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="relative w-12 h-12 rounded-lg overflow-hidden shrink-0 bg-slate-200 dark:bg-slate-700">
+                                  {imgs[0] && (
+                                    <img
+                                      src={imgs[0]}
+                                      alt={feed.title}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  )}
+                                  {imgs.length > 1 && (
+                                    <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-slate-950/80 text-[9px] font-bold text-white flex items-center gap-0.5">
+                                      <Layers className="w-2.5 h-2.5" />
+                                      {imgs.length}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                    {feed.title}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    {feed.category}
+                                    {imgs.length > 1 ? ` • ${imgs.length} slide` : ''}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={deletingId === feed.id}
+                                onClick={() => handleDeleteFeed(feed)}
+                                className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                                title="Hapus feed"
+                              >
+                                {deletingId === feed.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-4 h-4" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   )}

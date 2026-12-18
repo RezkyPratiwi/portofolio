@@ -14,8 +14,12 @@ import {
   Loader2,
   Maximize2,
   Sparkles,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { parseFeedImages } from '../lib/feedImages';
 import { InstagramFeed } from '../types';
 import FeedAdminModal from './FeedAdminModal';
 
@@ -25,6 +29,7 @@ export default function InstagramFeeds() {
   const [error, setError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [previewFeed, setPreviewFeed] = useState<InstagramFeed | null>(null);
+  const [activeSlide, setActiveSlide] = useState<number>(0);
   const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
 
   const fetchFeeds = useCallback(async () => {
@@ -60,17 +65,39 @@ export default function InstagramFeeds() {
     }
   }, []);
 
-  // Lock body scroll when preview modal is open
+  const previewImages = previewFeed ? parseFeedImages(previewFeed.image_url) : [];
+
+  // Lock body scroll & support keyboard navigation when preview modal is open
   useEffect(() => {
-    if (previewFeed) {
-      document.body.style.overflow = 'hidden';
-    } else {
+    if (!previewFeed) {
       document.body.style.overflow = '';
+      return;
     }
+
+    document.body.style.overflow = 'hidden';
+    const total = parseFeedImages(previewFeed.image_url).length;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewFeed(null);
+      if (total > 1 && e.key === 'ArrowRight') {
+        setActiveSlide((prev) => (prev + 1) % total);
+      }
+      if (total > 1 && e.key === 'ArrowLeft') {
+        setActiveSlide((prev) => (prev - 1 + total) % total);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [previewFeed]);
+
+  const openPreview = (feed: InstagramFeed) => {
+    setActiveSlide(0);
+    setPreviewFeed(feed);
+  };
 
   const categories = ['Semua', ...Array.from(new Set(feeds.map((f) => f.category).filter(Boolean)))];
 
@@ -180,58 +207,72 @@ export default function InstagramFeeds() {
             className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5"
           >
             <AnimatePresence mode="popLayout">
-              {filteredFeeds.map((feed) => (
-                <motion.div
-                  key={feed.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.3 }}
-                  onClick={() => setPreviewFeed(feed)}
-                  className="group relative aspect-[4/5] rounded-2xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/60 shadow-xs hover:shadow-xl transition-all cursor-pointer"
-                >
-                  <img
-                    src={feed.image_url}
-                    alt={feed.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
+              {filteredFeeds.map((feed) => {
+                const imgs = parseFeedImages(feed.image_url);
+                const coverUrl = imgs[0];
+                return (
+                  <motion.div
+                    key={feed.id}
+                    layout
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    transition={{ duration: 0.3 }}
+                    onClick={() => openPreview(feed)}
+                    className="group relative aspect-[4/5] rounded-2xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/60 shadow-xs hover:shadow-xl transition-all cursor-pointer"
+                  >
+                    {coverUrl && (
+                      <img
+                        src={coverUrl}
+                        alt={feed.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    )}
 
-                  {/* Category pill */}
-                  {feed.category && (
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-950/70 text-white backdrop-blur-md">
-                      {feed.category}
-                    </span>
-                  )}
-
-                  {/* Hover Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
-                    <div className="flex items-end justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-white line-clamp-2 leading-snug">
-                          {feed.title}
-                        </h3>
-                        {feed.instagram_url && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-pink-300 mt-1 font-medium">
-                            <Instagram className="w-3 h-3" />
-                            Ada link IG
-                          </span>
-                        )}
-                      </div>
-                      <span className="shrink-0 p-2 rounded-xl bg-white/15 backdrop-blur-md text-white">
-                        <Maximize2 className="w-4 h-4" />
+                    {/* Category pill */}
+                    {feed.category && (
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-950/70 text-white backdrop-blur-md">
+                        {feed.category}
                       </span>
+                    )}
+
+                    {/* Carousel multi-slide badge */}
+                    {imgs.length > 1 && (
+                      <span className="absolute top-3 right-3 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold bg-slate-950/70 text-white backdrop-blur-md">
+                        <Layers className="w-3 h-3" />
+                        {imgs.length}
+                      </span>
+                    )}
+
+                    {/* Hover Overlay */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
+                      <div className="flex items-end justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-bold text-white line-clamp-2 leading-snug">
+                            {feed.title}
+                          </h3>
+                          {feed.instagram_url && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-pink-300 mt-1 font-medium">
+                              <Instagram className="w-3 h-3" />
+                              Ada link IG
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 p-2 rounded-xl bg-white/15 backdrop-blur-md text-white">
+                          <Maximize2 className="w-4 h-4" />
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                </motion.div>
-              ))}
+                  </motion.div>
+                );
+              })}
             </AnimatePresence>
           </motion.div>
         )}
       </div>
 
-      {/* Lightbox Preview Modal */}
+      {/* Lightbox Preview Modal with Carousel Support */}
       <AnimatePresence>
         {previewFeed && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
@@ -247,7 +288,7 @@ export default function InstagramFeeds() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
               transition={{ duration: 0.2 }}
-              className="relative z-10 w-full max-w-3xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col md:flex-row"
+              className="relative z-10 w-full max-w-4xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col md:flex-row"
             >
               <button
                 type="button"
@@ -258,24 +299,90 @@ export default function InstagramFeeds() {
                 <X className="w-4 h-4" />
               </button>
 
-              {/* Image Area */}
-              <div className="md:w-3/5 bg-slate-100 dark:bg-slate-950 flex items-center justify-center max-h-[55vh] md:max-h-[85vh] overflow-hidden">
-                <img
-                  src={previewFeed.image_url}
-                  alt={previewFeed.title}
-                  className="w-full h-full object-contain max-h-[55vh] md:max-h-[85vh]"
-                />
+              {/* Image Carousel Area */}
+              <div className="md:w-3/5 bg-slate-100 dark:bg-slate-950 flex flex-col justify-between relative">
+                <div className="relative flex-1 flex items-center justify-center min-h-[40vh] max-h-[58vh] md:max-h-[75vh] overflow-hidden">
+                  {previewImages[activeSlide] && (
+                    <img
+                      key={previewImages[activeSlide]}
+                      src={previewImages[activeSlide]}
+                      alt={`${previewFeed.title} - Slide ${activeSlide + 1}`}
+                      className="w-full h-full object-contain max-h-[58vh] md:max-h-[75vh]"
+                    />
+                  )}
+
+                  {previewImages.length > 1 && (
+                    <>
+                      {/* Slide Counter */}
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-950/70 text-white backdrop-blur-md">
+                        {activeSlide + 1} / {previewImages.length}
+                      </span>
+
+                      {/* Prev / Next Arrows */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveSlide((prev) => (prev - 1 + previewImages.length) % previewImages.length)
+                        }
+                        className="absolute left-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-slate-950/60 hover:bg-slate-950/85 text-white backdrop-blur-md transition-colors cursor-pointer"
+                        aria-label="Slide sebelumnya"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSlide((prev) => (prev + 1) % previewImages.length)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-slate-950/60 hover:bg-slate-950/85 text-white backdrop-blur-md transition-colors cursor-pointer"
+                        aria-label="Slide berikutnya"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Thumbnail Strip for Multi-slide */}
+                {previewImages.length > 1 && (
+                  <div className="flex items-center justify-center gap-2 p-3 bg-white/80 dark:bg-slate-900/90 border-t border-slate-200/70 dark:border-slate-800 overflow-x-auto">
+                    {previewImages.map((imgUrl, idx) => (
+                      <button
+                        key={imgUrl}
+                        type="button"
+                        onClick={() => setActiveSlide(idx)}
+                        className={`relative w-11 h-11 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
+                          activeSlide === idx
+                            ? 'border-pink-500 scale-105'
+                            : 'border-transparent opacity-60 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Thumbnail ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Info Area */}
               <div className="md:w-2/5 p-6 flex flex-col justify-between overflow-y-auto">
                 <div>
-                  {previewFeed.category && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400">
-                      <Sparkles className="w-3 h-3" />
-                      {previewFeed.category}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {previewFeed.category && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400">
+                        <Sparkles className="w-3 h-3" />
+                        {previewFeed.category}
+                      </span>
+                    )}
+                    {previewImages.length > 1 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        <Layers className="w-3 h-3" />
+                        {previewImages.length} Slide
+                      </span>
+                    )}
+                  </div>
                   <h3 className="text-xl font-extrabold text-slate-900 dark:text-white mt-3 leading-snug">
                     {previewFeed.title}
                   </h3>
